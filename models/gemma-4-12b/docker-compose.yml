@@ -1,0 +1,81 @@
+# Gemma 4 12B Instruct (google/gemma-4-12B-it). Run from the repo root:
+#
+#   docker compose -f models/gemma-4-12b/docker-compose.yml up -d --build
+#   docker compose -f models/gemma-4-12b/docker-compose.yml stop
+#
+# Only one model stack can run at a time (port 8000, 32 GB VRAM). Bring the
+# running stack down first.
+
+name: vllm-gemma4-12b
+
+services:
+  vllm:
+    build:
+      context: ../..
+      dockerfile: models/gemma-4-12b/Dockerfile
+    image: vllm-gemma4-12b:latest
+    container_name: vllm-gemma4-12b
+    # BF16 weights (22.68 GiB) leave only 3.07 GiB KV at GPU_UTIL=0.86 (need 3.33 GiB for 32k).
+    # Online FP8 quantization runs natively on RTX 5090 (Blackwell sm_120) and frees ~10 GiB for KV cache.
+    command: ["./serve.sh", "--quantization", "fp8"]
+    # Experimental model: do not auto-start on boot until promoted to primary.
+    restart: ${RESTART_POLICY:-no}
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    # Cap container RAM to 52 GB (box has 62 GB) so a memory spike OOMs the
+    # container instead of locking up the host.
+    mem_limit: 52g
+    memswap_limit: 52g
+
+    ipc: host
+
+    ports:
+      - "${HOST_PORT:-8000}:8000"
+
+    environment:
+      MODEL: google/gemma-4-12B-it
+      # Pinned snapshot revision for reproducibility.
+      REVISION: "43c9d014b231474fa7212dbb48a762566c2b255d"
+      SERVED_NAME: gemma-4-12b
+      # Start at 32k context; tuned below based on observed KV cache headroom.
+      MAX_LEN: "32768"
+      # Start at 0.86 (leaves ~4.5 GB for desktop/display + scratch; 0.93 crashed previously).
+      GPU_UTIL: "0.86"
+      # CUDA graphs ON for full decode throughput.
+      ENFORCE_EAGER: "0"
+      # Start at 1 concurrent sequence; keeps CUDA graph capture and KV footprint small.
+      MAX_NUM_SEQS: "1"
+      # Multimodal: allow 1 image per prompt; audio=0 skips loading the audio embedder to save VRAM.
+      LIMIT_MM: '{"image": 1, "audio": 0}'
+      # Bound prefill/profiling batch memory.
+      MAX_NUM_BATCHED_TOKENS: "4096"
+      # Cap kernel JIT compile parallelism so nvcc/cc1plus don't exhaust host RAM.
+      MAX_JOBS: "2"
+      FLASHINFER_NVCC_THREADS: "1"
+      # Gemma 4 native tool-calling and reasoning parsers.
+      TOOL_CALL_PARSER: "gemma4"
+      REASONING_PARSER: "gemma4"
+      # Shared serve.sh runs with set -u and checks PREFIX_CACHING unconditionally.
+      PREFIX_CACHING: "0"
+      # Reduce CUDA allocator fragmentation on tight VRAM budgets.
+      PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True"
+      HF_HOME: /root/.cache/huggingface
+
+    volumes:
+      - ${HF_CACHE_DIR:-/home/sysadmin/.cache/huggingface}:/root/.cache/huggingface
+      - ${JIT_CACHE_DIR:-/home/sysadmin/.cache/vllm-jit}/flashinfer:/root/.cache/flashinfer
+      - ${JIT_CACHE_DIR:-/home/sysadmin/.cache/vllm-jit}/vllm:/root/.cache/vllm
+
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 30
+      start_period: 600s
