@@ -1,21 +1,22 @@
 # PINNED FALLBACK — the previous Qwen3.6-27B stack, kept so it can be rolled back to.
 #
-#   docker compose -f docker-compose.qwen3.6.yml up -d --build
+#   docker compose -f models/qwen3.6-27b/docker-compose.yml up -d --build   # from the repo root
 #
 # Qwen3.6 and Qwen3.8 CANNOT run at the same time: each needs ~24GB of the RTX
 # 5090's 32GB VRAM, and both bind port 8000. Bring the other one down first:
 #
-#   docker compose down                                    # stops Qwen3.8
-#   docker compose -f docker-compose.qwen3.6.yml up -d
+#   docker compose -f models/qwen3.8-27b/docker-compose.yml down
+#   docker compose -f models/qwen3.6-27b/docker-compose.yml up -d
 #
 # `restart` defaults to "no" here (unlike the Qwen3.8 stack's "always") so this
 # fallback can't quietly come back at boot and fight Qwen3.8 for the GPU. If you
 # make 3.6 your primary again, start it with RESTART_POLICY=always.
+name: vllm-qwen36
+
 services:
   vllm:
     build:
-      context: .
-      dockerfile: Dockerfile.qwen3.6
+      context: ../..          # repo root: shared, model-agnostic Dockerfile + serve.sh
     image: vllm-qwen36-nvfp4:latest
     container_name: vllm-qwen36
     restart: ${RESTART_POLICY:-no}

@@ -41,7 +41,7 @@ The previous generation is kept alongside it — see [Rolling back to Qwen3.6](#
 # Point at your Hugging Face cache so weights aren't re-downloaded (~23 GB):
 export HF_CACHE_DIR=$HOME/.cache/huggingface
 
-docker compose build              # build the image
+docker compose -f models/qwen3.8-27b/docker-compose.yml build   # build the image
 ```
 
 **One-time, before the first start:** this checkpoint quantizes `lm_head` to FP8,
@@ -60,9 +60,9 @@ It is idempotent, keeps the original FP8 blob as a backup, and **must be re-run
 after any re-download** of the model. Then:
 
 ```bash
-docker compose up -d              # start in background
-docker compose logs -f            # watch startup
-docker compose ps                 # STATUS shows "healthy" when ready
+docker compose -f models/qwen3.8-27b/docker-compose.yml up -d     # start in background
+docker compose -f models/qwen3.8-27b/docker-compose.yml logs -f   # watch startup
+docker compose -f models/qwen3.8-27b/docker-compose.yml ps        # STATUS shows "healthy" when ready
 ```
 
 First start is slow (~7–9 min cold): heavy imports + 23 GB weight load + a
@@ -97,7 +97,7 @@ Unchanged: the `qwen3_xml` tool-call format, vision support, and every memory kn
 
 ## Memory & stability (why the defaults look the way they do)
 
-The upstream GB10 config OOM-crashed this 32 GB/62 GB box. The `docker-compose.yml`
+The upstream GB10 config OOM-crashed this 32 GB/62 GB box. The `models/qwen3.8-27b/docker-compose.yml`
 defaults here fix that:
 
 | Setting | Value | Why |
@@ -143,13 +143,13 @@ sudo reboot
 
 ## Rolling back to Qwen3.6
 
-The previous stack is pinned in `docker-compose.qwen3.6.yml` + `Dockerfile.qwen3.6`.
+The previous stack is pinned in `models/qwen3.6-27b/` (same shared `Dockerfile`, its own image tag).
 **Only one generation can run at a time** — each needs ~23 GB of the 32 GB VRAM,
 and both bind port 8000:
 
 ```bash
-docker compose down                                        # stop Qwen3.8 first
-docker compose -f docker-compose.qwen3.6.yml up -d --build
+docker compose -f models/qwen3.8-27b/docker-compose.yml down                       # stop Qwen3.8 first
+docker compose -f models/qwen3.6-27b/docker-compose.yml up -d --build
 ```
 
 Its `restart` policy defaults to `no` (not `always`) so the fallback can't quietly
@@ -261,18 +261,23 @@ for reference — they predate CUDA graphs, the 40 k context and Qwen3.8:
 
 ## Repository layout
 
-| File | Purpose |
+One folder per model under `models/`; everything model-agnostic stays at the root.
+To add a model, follow [`models/README.md`](models/README.md).
+
+| Path | Purpose |
 |---|---|
-| `serve.sh` | Launches `vllm serve` with RTX 5090-tuned, env-overridable flags (serves either generation) |
-| `docker-compose.yml` | **Live stack — Qwen3.8.** GPU passthrough, HF-cache mount, memory caps |
-| `Dockerfile` | CUDA 13 devel base + uv-managed Python + vLLM |
-| `docker-compose.qwen3.6.yml` | Pinned Qwen3.6 fallback |
-| `Dockerfile.qwen3.6` | Pinned Qwen3.6 fallback image (identical body; separate tag) |
-| `patch_lmhead_bf16.py` | One-time FP8 → BF16 `lm_head` dequant in the HF cache |
+| `models/<model>/docker-compose.yml` | That model's stack: `MODEL`, revision, context length, memory and parser settings |
+| `models/<model>/README.md` | Status, what was tuned and why, test results |
+| `models/qwen3.8-27b/` | **Live stack — Qwen3.8** (also runs the watchdog, Prometheus and Grafana) |
+| `models/qwen3.6-27b/` | Pinned Qwen3.6 fallback (+ its `BENCHMARKS.md`) |
+| `serve.sh` | Launches `vllm serve` with RTX 5090-tuned, env-overridable flags (every model) |
+| `Dockerfile` | CUDA 13 devel base + uv-managed Python + vLLM; model chosen by `$MODEL` at runtime |
+| `watchdog.sh` | Stall watchdog sidecar script |
+| `monitoring/` | Prometheus + Grafana config |
+| `patch_lmhead_bf16.py` | One-time FP8 → BF16 `lm_head` dequant in the HF cache (unsloth NVFP4 checkpoints) |
 | `test_request.py` | Minimal single-request client |
 | `test_parallel.py` | Concurrency / aggregate-throughput test |
 | `pyproject.toml` / `uv.lock` | Pinned dependencies |
-| `BENCHMARKS.md` | Throughput measurements (original GB10 numbers) |
 
 ## License
 

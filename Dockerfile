@@ -1,8 +1,9 @@
-# vLLM OpenAI-compatible server for Qwen/Qwen3.8-27B (NVFP4) on NVIDIA GB10.
+# vLLM OpenAI-compatible server, shared by every model under models/.
 #
-# Identical to Dockerfile.qwen3.6 — the image is model-agnostic, the model is
-# chosen by $MODEL at runtime. The two exist only so each compose file pins its
-# own image tag and neither generation's build can clobber the other's.
+# The image is model-agnostic: the model is chosen by $MODEL at runtime. Each
+# models/<model>/docker-compose.yml builds it under its own image tag, so one
+# model's rebuild can't clobber another's. A model that needs a different vLLM
+# version can add its own Dockerfile in its folder and point its compose at it.
 #
 # We need the CUDA *devel* toolkit (nvcc + headers) in the image because
 # FlashInfer JIT-compiles the NVFP4 GEMM kernels at runtime. The GPU driver

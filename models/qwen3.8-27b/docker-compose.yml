@@ -1,15 +1,23 @@
-# Qwen3.8-27B (NVFP4) — the live stack. The previous generation is kept, byte for
-# byte, in docker-compose.qwen3.6.yml + Dockerfile.qwen3.6; only one of the two can
-# run at a time (each needs ~24GB of the 5090's 32GB VRAM, and both bind port 8000).
+# Qwen3.8-27B (NVFP4) — the live stack. Run from the repo root:
 #
-#   docker compose down -v --remove-orphans   # or: docker compose -f docker-compose.qwen3.6.yml down
-#   docker compose up -d --build
+#   docker compose -f models/qwen3.8-27b/docker-compose.yml up -d --build
+#   docker compose -f models/qwen3.8-27b/docker-compose.yml down
+#
+# Only one model stack can run at a time (each needs ~24GB of the 5090's 32GB VRAM,
+# and all bind port 8000). Bring the running one down first. The previous
+# generation is in models/qwen3.6-27b/.
 #
 # FIRST BOOT ONLY: this checkpoint ships an FP8-quantized lm_head that vLLM 0.22.1
-# cannot load. Run patch_lmhead_bf16.py against the HF cache once, before starting.
+# cannot load. Run patch_lmhead_bf16.py (repo root) against the HF cache once, before starting.
+
+# Kept from when this file lived at the repo root of vllm-for-dgx-spark, so the
+# running containers and the Prometheus/Grafana volumes carry over unchanged.
+name: vllm-for-dgx-spark
+
 services:
   vllm:
-    build: .
+    build:
+      context: ../..          # repo root: shared Dockerfile + serve.sh
     image: vllm-qwen38-nvfp4:latest
     container_name: vllm-qwen38
     # Auto-start on boot + restart on crash. Safe now: nouveau is permanently
@@ -149,7 +157,7 @@ services:
     depends_on: [vllm]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./watchdog.sh:/watchdog.sh:ro
+      - ../../watchdog.sh:/watchdog.sh:ro
     entrypoint: ["/bin/sh", "/watchdog.sh"]
 
   # ── Monitoring: Prometheus stores vLLM's /metrics + the GPU every 5 s; Grafana charts it.
@@ -161,7 +169,7 @@ services:
     restart: always
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=30d"]
     volumes:
-      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../../monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     ports: ["127.0.0.1:9090:9090"]
 
@@ -189,8 +197,8 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/vllm-health.json
     volumes:
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ../../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports: ["3001:3000"]
 

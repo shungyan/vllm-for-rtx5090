@@ -22,13 +22,13 @@ copy; the original blob is kept, so budget ~47GB if you keep both.
 Run with a torch+safetensors python that supports float8 — e.g. the vLLM image.
 STOP THE vLLM CONTAINER FIRST: it holds ~30GB of the GPU and this wants a few GB.
 
-  docker compose down
+  docker compose -f models/qwen3.8-27b/docker-compose.yml down
   docker run --rm --gpus all \
     -v ~/.cache/huggingface:/root/.cache/huggingface \
     -v "$PWD/patch_lmhead_bf16.py:/patch.py:ro" \
     --entrypoint /app/.venv/bin/python vllm-qwen38-nvfp4:latest /patch.py
 
-Then: docker compose up -d   (first boot recompiles ~2-3 min, then cached).
+Then: docker compose -f models/qwen3.8-27b/docker-compose.yml up -d   (first boot recompiles ~2-3 min, then cached).
 
   argv[1] / $SNAPSHOT_DIR : snapshot dir to patch  (default: auto-find in HF cache)
   argv[2] / $MODEL_REPO   : HF repo id to auto-find (default: the value below)
