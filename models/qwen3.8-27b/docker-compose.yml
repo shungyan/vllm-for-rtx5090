@@ -1,4 +1,5 @@
-# Qwen3.8-27B (NVFP4) — the live stack. Run from the repo root:
+# Qwen3.8-27B (NVFP4). Default profile = SEICA/OCR (40k context, 2 requests at once).
+# For Hermes Agent add -f models/qwen3.8-27b/docker-compose.hermes.yml. Run from the repo root:
 #
 #   docker compose -f models/qwen3.8-27b/docker-compose.yml up -d --build
 #   docker compose -f models/qwen3.8-27b/docker-compose.yml down
@@ -58,9 +59,8 @@ services:
       # The SEICA agent reads whole manuals into the prompt (~32k tokens/query),
       # so 8192 overflows -> HTTP 400. 40960 fits a full manual read + the answer.
       # KV pool must hold this: at GPU_UTIL 0.93 the KV cache is ~48k tokens.
-      # Hermes Agent refuses windows under 64k, so raised to 65536 (2026-11-30).
-      # KV cache is ~86k tokens -> only ~1.3 full-length requests fit at once.
-      MAX_LEN: "65536"
+      # Default profile = SEICA/OCR. Hermes Agent needs >= 64k: use docker-compose.hermes.yml.
+      MAX_LEN: "40960"
       # 0.93 was TOO HIGH. It handed 4.7GB / 116,480 tokens to the KV cache and left
       # only ~50-250MB free, so ordinary prefill scratch buffers (the NVFP4 GEMM
       # output, the (tokens x 17408) MLP intermediate) failed to allocate mid-request:
@@ -86,9 +86,8 @@ services:
       # whenever KV fills and the scheduler preempts a request. KV is only ~65k tokens, so 4 long
       # multi-turn tool chats (~20k each) froze it twice. With 2, extra requests wait in the queue
       # without holding KV. Raise only after re-testing several long requests at once.
-      # 1 (2026-11-30): with MAX_LEN 65536 one request can fill most of the ~86k KV,
-      # so two at once could hit the preemption hang. Extra requests queue instead.
-      MAX_NUM_SEQS: "1"      # small graph-capture set -> low graph mem -> preserve KV >=40k for SEICA
+      # (The Hermes profile drops this to 1 because a 64k request fills most of the KV.)
+      MAX_NUM_SEQS: "2"      # small graph-capture set -> low graph mem -> preserve KV >=40k for SEICA
       LIMIT_MM: '{"image":8,"video":0}'   # was 1 (OCR); raised for the slide-reflection loop which carries several slide screenshots per prompt (max_pixels cap keeps each ~2048 tokens)
       MM_PROCESSOR_KWARGS: '{"max_pixels": 1605632}'  # cap image to ~2048 vision tokens; tames the 50GB encoder profiling
       MAX_NUM_BATCHED_TOKENS: "4096"      # bound the profiling/prefill batch memory

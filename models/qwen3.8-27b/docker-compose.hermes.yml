@@ -1,0 +1,15 @@
+# Use case: Hermes Agent — 64k context, one request at a time.
+# Layered on top of the base file (the base is the default SEICA/OCR profile: 40k, 2 requests):
+#
+#   docker compose -f models/qwen3.8-27b/docker-compose.yml \
+#                  -f models/qwen3.8-27b/docker-compose.hermes.yml up -d
+#
+# Hermes Agent refuses context windows under 64k (2026-11-30). The KV cache is ~86k
+# tokens, so one full-length request fills most of it; two at once could hit the
+# preemption hang (0 tok/s, /health still 200), so extra requests queue instead.
+# SEICA and the OCR worker still work on this profile; they just queue behind each other.
+services:
+  vllm:
+    environment:
+      MAX_LEN: "65536"
+      MAX_NUM_SEQS: "1"
