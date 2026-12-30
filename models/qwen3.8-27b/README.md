@@ -9,6 +9,19 @@
 docker compose -f models/qwen3.8-27b/docker-compose.yml up -d --build
 ```
 
+## Use-case profiles
+The base `docker-compose.yml` is the default profile. Each `docker-compose.<use-case>.yml`
+overrides only what that use case changes; add it with a second `-f`.
+
+| File | Use case | Context | Requests at once |
+|---|---|---|---|
+| `docker-compose.yml` | Hermes Agent / general (default, live) | 65536 | 1 |
+| `docker-compose.seica.yml` | SEICA manuals + OCR | 40960 | 2 |
+
+```bash
+docker compose -f models/qwen3.8-27b/docker-compose.yml -f models/qwen3.8-27b/docker-compose.seica.yml up -d
+```
+
 ## Tuning
 Every setting is commented in `docker-compose.yml`. The main ones:
 - `GPU_UTIL 0.86`: 0.93 left too little scratch memory, so the engine crashed with an out-of-memory error in the middle of requests.

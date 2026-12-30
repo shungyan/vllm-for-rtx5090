@@ -10,6 +10,19 @@ models/
   <new-model>/   docker-compose.yml + README.md (+ optional files, below)
 ```
 
+## Use-case profiles
+
+A model can be tuned differently per use case (long-context agent vs. short
+high-throughput OCR). Keep `docker-compose.yml` as the default profile and put each
+variant in `docker-compose.<use-case>.yml`, holding **only the overridden keys**.
+Run it by layering both files:
+
+```bash
+docker compose -f models/<model>/docker-compose.yml -f models/<model>/docker-compose.<use-case>.yml up -d
+```
+
+List the profiles in the model's README table (file, use case, context, requests at once).
+
 ## Hardware budget (every model must fit)
 
 | Resource | Limit | Notes |
